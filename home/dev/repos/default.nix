@@ -41,6 +41,10 @@ let
   # this is a separate composition from the 35.0.0 the Flutter projects pin.
   # androidenv composes from per-component derivations, so anything two
   # compositions share is still fetched once.
+  #
+  # This must agree with Sdk.BUILD_TOOLS in mosaic's build-logic: the project
+  # hardcodes the version it asks AGP for, so the shell has to be the one that
+  # provides it. Only the aapt2 path below is derived from it here.
   mosaicBuildTools = "36.0.0";
   mosaicAndroidSdk = (androidPkgs.androidenv.composeAndroidPackages {
     buildToolsVersions = [ mosaicBuildTools ];
@@ -262,9 +266,6 @@ in
           # -Pandroid.aapt2FromMavenOverride, so -- unlike the Flutter projects
           # above -- nothing rewrites a tracked gradle.properties on shell entry.
           AAPT2 = "${mosaicAndroidSdk}/libexec/android-sdk/build-tools/${mosaicBuildTools}/aapt2";
-          # AGP otherwise asks for whatever build-tools version it shipped
-          # against and tries to install it into the read-only store.
-          ANDROID_BUILD_TOOLS = mosaicBuildTools;
         };
       };
     };
