@@ -51,6 +51,21 @@ let
     platformVersions   = [ "36" ];
     includeNDK         = false;
     cmakeVersions      = [ ];
+
+    # An emulator, and one system image to run on it. Mosaic's design system is
+    # built out of RenderEffect -- a chained blur and alpha threshold that fuses
+    # separate shapes into one liquid form -- and that is GPU work. A JVM
+    # screenshot test renders the layout but skips the effect entirely, so it
+    # reports the one thing most likely to be wrong as correct. The emulator is
+    # the only way to see what the phone will show without asking for the phone.
+    #
+    # "default" rather than "google_apis": the app declares no internet
+    # permission and talks to no Google service, so Play services would be a
+    # gigabyte of image for nothing. x86_64 because this host has KVM.
+    includeEmulator     = true;
+    includeSystemImages = true;
+    systemImageTypes    = [ "default" ];
+    abiVersions         = [ "x86_64" ];
   }).androidsdk;
 
   # Signing secrets reach a shell as PATHS, never as values. A string in a
@@ -294,6 +309,12 @@ in
           # -Pandroid.aapt2FromMavenOverride, so -- unlike the Flutter projects
           # above -- nothing rewrites a tracked gradle.properties on shell entry.
           AAPT2 = "${mosaicAndroidSdk}/libexec/android-sdk/build-tools/${mosaicBuildTools}/aapt2";
+
+          # The emulator writes its AVDs here. That directory is user state --
+          # created on demand with avdmanager, the same way a checkout is created
+          # by cloning -- rather than config, which is why there is nothing here
+          # declaring one. Deleting it costs a recreate and nothing else.
+          ANDROID_AVD_HOME = "/home/eyal/.android/avd";
 
           # Release signing. app/build.gradle.kts already read these four from
           # the environment for CI's sake, so this shell needs no repo change:
