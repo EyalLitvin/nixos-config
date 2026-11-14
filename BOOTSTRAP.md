@@ -133,7 +133,7 @@ When it finishes, **don't reboot yet**.
 
 ## Phase 4 — Place the SOPS age key before first boot
 
-The age private key must exist before home-manager runs, otherwise it can't decrypt the SSH key.
+The age private key must exist before home-manager runs, otherwise it can't decrypt anything in `secrets/` — the SSH key, the Android release keystores, the API keys — and activation fails.
 
 ```bash
 mkdir -p /mnt/home/eyal/.config/sops/age
@@ -143,6 +143,10 @@ chmod 600 /mnt/home/eyal/.config/sops/age/keys.txt
 ```
 
 The file should contain a single line: `AGE-SECRET-KEY-1...`
+
+**This is the one step in this whole document that cannot be declarative,** and it's worth understanding why. `.sops.yaml` encrypts everything matching `secrets/.*` to a single age *public* key, so each encrypted file in the repo is identical on every host and no per-machine secrets work is ever needed. The matching *private* key is what unlocks them, and it is the one thing that can't live in the repo it protects — so it has to arrive out of band, by hand, exactly once per machine.
+
+Keep it somewhere you will still have it when a machine dies: a password manager, or a second encrypted medium. Losing it means losing every secret in `secrets/`, and two of them — the Android release keystores — are unrecoverable: a new signing key makes Android treat the next APK as a different app, so no install already out there can ever be updated again.
 
 ---
 
