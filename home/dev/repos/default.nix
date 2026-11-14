@@ -1,4 +1,4 @@
-{pkgs, ... }:
+{ pkgs, ... }:
 
 let
   # The Android SDK requires license acceptance — needs its own pkgs instance.
@@ -52,6 +52,20 @@ let
     includeNDK         = false;
     cmakeVersions      = [ ];
   }).androidsdk;
+
+  # Signing secrets reach a shell as PATHS, never as values. A string in a
+  # mkShell attribute is written into /nix/store, which is world-readable, so
+  # interpolating a password here would undo the encryption it came from. These
+  # are paths into tmpfs; the hooks below read the value at shell entry, where
+  # it stays in the process env.
+  #
+  # ../../secrets is home/secrets here, not the repo-root secrets/. It is a
+  # plain file rather than config.sops.secrets.<name>.path because this module
+  # is imported twice -- as a home-manager module, and into flake-parts'
+  # perSystem by flake.nix to build the devShells direnv actually loads. Only
+  # the first of those has a config with sops in it, so reading it off config
+  # builds fine and then fails on `cd`. See that file's header.
+  sopsPath = (import ../../secrets/paths.nix).secretPath;
 
   # Flutter 3.41.x gradle plugin unconditionally calls .readText() on
   # bin/cache/engine.realm, but the Nix store is read-only so flutter precache
@@ -248,6 +262,20 @@ in
           # read-only store. tools/release.py forwards this so Gradle asks for the
           # one version this shell actually provides.
           ANDROID_BUILD_TOOLS = buildToolsVersion;
+
+          # Release signing. mobile/android/app/build.gradle reads these four,
+          # so no keystore.properties is written into the worktree any more.
+          KEYSTORE_FILE = sopsPath "shiron_release_keystore";
+          # Not a secret: the alias is readable in any signed APK's signature
+          # block, so it is a plain string rather than a sixth encrypted file.
+          KEY_ALIAS = "shiron";
+          shellHook = ''
+            export KEYSTORE_PASSWORD="$(cat ${sopsPath "shiron_keystore_password"})"
+            # One password for both store and key, as the keystore was made.
+            export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+            # tools/scan_bench.py prefers $OPENROUTER_KEY over its .secrets file.
+            export OPENROUTER_KEY="$(cat ${sopsPath "shiron_openrouter_key"})"
+          '';
         };
       };
 
@@ -266,6 +294,16 @@ in
           # -Pandroid.aapt2FromMavenOverride, so -- unlike the Flutter projects
           # above -- nothing rewrites a tracked gradle.properties on shell entry.
           AAPT2 = "${mosaicAndroidSdk}/libexec/android-sdk/build-tools/${mosaicBuildTools}/aapt2";
+
+          # Release signing. app/build.gradle.kts already read these four from
+          # the environment for CI's sake, so this shell needs no repo change:
+          # it just becomes a third caller of a contract that was already there.
+          KEYSTORE_FILE = sopsPath "mosaic_release_keystore";
+          KEY_ALIAS = "mosaic";
+          shellHook = ''
+            export KEYSTORE_PASSWORD="$(cat ${sopsPath "mosaic_keystore_password"})"
+            export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+          '';
         };
       };
     };
