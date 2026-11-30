@@ -68,6 +68,30 @@ let
     abiVersions         = [ "x86_64" ];
   }).androidsdk;
 
+  # Book Smarts is the second plain Kotlin/Compose app here -- an offline
+  # audiobook player -- so again no NDK and no cmake, and one platform and one
+  # build-tools version. It gets its own composition even though it wants the
+  # same 36 as mosaic: androidenv composes from per-component derivations, so the
+  # platform and build-tools are fetched once and shared either way, and keeping
+  # the compositions apart is what lets one project's SDK move without moving
+  # the other's.
+  #
+  # What it deliberately does not inherit from mosaic's is the emulator and
+  # system image. The hard parts of this app are audio processing and bluetooth
+  # media buttons, neither of which an emulator can judge, so it is tested on
+  # the phone and that image would be a gigabyte for nothing.
+  #
+  # This must agree with the buildToolsVersion in book-smarts's Gradle build:
+  # the project names the version it asks AGP for, and this shell is what has to
+  # provide it.
+  bookSmartsBuildTools = "36.0.0";
+  bookSmartsAndroidSdk = (androidPkgs.androidenv.composeAndroidPackages {
+    buildToolsVersions = [ bookSmartsBuildTools ];
+    platformVersions   = [ "36" ];
+    includeNDK         = false;
+    cmakeVersions      = [ ];
+  }).androidsdk;
+
   # Signing secrets reach a shell as PATHS, never as values. A string in a
   # mkShell attribute is written into /nix/store, which is world-readable, so
   # interpolating a password here would undo the encryption it came from. These
@@ -323,6 +347,66 @@ in
           KEY_ALIAS = "mosaic";
           shellHook = ''
             export KEYSTORE_PASSWORD="$(cat ${sopsPath "mosaic_keystore_password"})"
+            export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+          '';
+        };
+      };
+
+      # A stock Flutter app -- Dart UI, sqflite for storage, no native code of
+      # its own -- so it reuses the shared Flutter toolchain above rather than
+      # composing its own SDK. That composition already carries platform 36 and
+      # NDK 28.2.13676358, which is exactly what Flutter 3.47's gradle plugin
+      # defaults to, and jdk17 is what app/build.gradle.kts declares as its
+      # source and target compatibility.
+      "avicash-flow" = {
+        url = "git@github.com:EyalLitvin/avicash-flow.git";
+        shell.autoAllow = true;
+        shell.enable = true;
+        shell.drv = androidPkgs.mkShell {
+          packages = [ flutter androidSdk androidPkgs.jdk17 ];
+
+          ANDROID_HOME = "${androidSdk}/libexec/android-sdk";
+          # The same aapt2 problem every Android project here has: AGP pulls a
+          # prebuilt aapt2 from Maven, dynamically linked against paths NixOS
+          # does not have. Unlike opti-do and taskman above, this passes the
+          # override as a Gradle *system* property rather than appending a line
+          # to android/gradle.properties -- that file is tracked in this repo,
+          # so the shellHook pattern would dirty the worktree on every cd.
+          # Gradle turns -Dorg.gradle.project.<name> into project property
+          # <name>, the same thing -P does, and GRADLE_OPTS reaches the wrapper
+          # that `flutter build` launches.
+          GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdk}/libexec/android-sdk/build-tools/${buildToolsVersion}/aapt2";
+        };
+      };
+
+      # An offline audiobook player: Kotlin, Compose, Media3, Room. One Gradle
+      # module and no flavors, so this is the whole toolchain.
+      "book-smarts" = {
+        url = "git@github.com:EyalLitvin/book-smarts.git";
+        shell.autoAllow = true;
+        shell.enable = true;
+        shell.drv = androidPkgs.mkShell {
+          # JDK 21, as mosaic -- what the project's Java toolchain declares and
+          # what current AGP and Kotlin build on.
+          packages = [ bookSmartsAndroidSdk androidPkgs.jdk21 ];
+
+          ANDROID_HOME = "${bookSmartsAndroidSdk}/libexec/android-sdk";
+          # The same aapt2 problem every Android project here has. The repo's
+          # ./gw forwards this as -Pandroid.aapt2FromMavenOverride, so -- as in
+          # mosaic -- nothing rewrites a tracked gradle.properties on cd.
+          AAPT2 = "${bookSmartsAndroidSdk}/libexec/android-sdk/build-tools/${bookSmartsBuildTools}/aapt2";
+
+          # Release signing. app/build.gradle.kts reads these four from the
+          # environment, so outside this shell a release build simply comes out
+          # unsigned rather than failing. There is no CI, so the only signed
+          # APK anyone ever makes is made here.
+          KEYSTORE_FILE = sopsPath "book_smarts_release_keystore";
+          # Not a secret: an alias is readable in any signed APK's signature
+          # block, so it is a plain string rather than a third encrypted file.
+          KEY_ALIAS = "book-smarts";
+          shellHook = ''
+            export KEYSTORE_PASSWORD="$(cat ${sopsPath "book_smarts_keystore_password"})"
+            # One password for both store and key, as the keystore was made.
             export KEY_PASSWORD="$KEYSTORE_PASSWORD"
           '';
         };

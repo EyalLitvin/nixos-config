@@ -20,6 +20,10 @@ let
     "mosaic_keystore_password"
     "shiron_release_keystore"
     "shiron_keystore_password"
+    # Book Smarts has no CI either, so as with shiron these are the only copies
+    # outside the password manager.
+    "book_smarts_release_keystore"
+    "book_smarts_keystore_password"
 
     # OpenRouter API key for shiron's tools/scan_bench.py.
     "shiron_openrouter_key"
