@@ -411,6 +411,19 @@ in
           '';
         };
       };
+
+      # An app for learning languages. The repo is still empty -- no stack
+      # chosen yet -- so this is a deliberately bare shell: it exists only so
+      # the checkout gets its .envrc and a pre-allowed direnv now, and whatever
+      # toolchain the project turns out to need is added here as it appears.
+      # shell.drv cannot be null while shell.enable is true, which is why this
+      # is an empty mkShell rather than an omitted one.
+      formwork = {
+        url = "git@github.com:EyalLitvin/formwork.git";
+        shell.autoAllow = true;
+        shell.enable = true;
+        shell.drv = pkgs.mkShell { };
+      };
     };
   };
 }
