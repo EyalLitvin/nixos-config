@@ -15,3 +15,11 @@ Periodically open a Claude session and say: "implement INBOX.md items."
 - install discord
 - maybe some kind of utility to see the git state of all dev projects. like a dashboard but cli tool for that.
 - create an option to pick a specific wallpaper
+- formwork needs an OpenRouter key for its content pipeline: `sops secrets/formwork_openrouter_key`,
+  add the name to home/secrets/default.nix, then export OPENROUTER_KEY in its dev shell (the shiron
+  entry is the pattern). Not urgent — nothing runs the pipeline yet.
+- formwork's release keystore is done — generated, sops-encrypted, wired into its dev shell, 5 Dec
+  2026. What is left is outside this repo: set KEYSTORE_BASE64, KEYSTORE_PASSWORD and KEY_PASSWORD as
+  secrets, and KEY_ALIAS as a variable, on EyalLitvin/formwork so its CI can sign. The values are in
+  ~/.local/share/formwork-signing/ on phoenix, and in sops either way. See formwork's
+  docs/platform/build.md §5.

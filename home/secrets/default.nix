@@ -24,6 +24,11 @@ let
     # outside the password manager.
     "book_smarts_release_keystore"
     "book_smarts_keystore_password"
+    # Formwork, as mosaic: its CI signs too, so these are also held as GitHub
+    # Actions secrets on the repository. PKCS12, RSA 4096, alias `formwork`,
+    # valid to 2054, SHA256 fingerprint begins 85:66:44:94.
+    "formwork_release_keystore"
+    "formwork_keystore_password"
 
     # OpenRouter API key for shiron's tools/scan_bench.py.
     "shiron_openrouter_key"

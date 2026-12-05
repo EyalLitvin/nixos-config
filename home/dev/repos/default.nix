@@ -92,6 +92,51 @@ let
     cmakeVersions      = [ ];
   }).androidsdk;
 
+  # Formwork is the third Kotlin/Compose app here and the first that is Kotlin
+  # *Multiplatform* (its docs/decisions/0001-stack.md). An Android-first KMP
+  # build asks the Android SDK for nothing the other two don't, though: platform
+  # 36, build-tools 36.0.0, no native code, so no NDK and no cmake. It still
+  # gets its own composition for the reason book-smarts does -- androidenv
+  # composes from per-component derivations, so the shared pieces are fetched
+  # once either way, and keeping the compositions apart is what lets one
+  # project's SDK move without moving the other's.
+  #
+  # No emulator and no system image, unlike mosaic. That composition carries one
+  # because mosaic's design system is a chained RenderEffect, which is GPU work
+  # a JVM renderer silently skips. Formwork's design system is flat ink and type
+  # (docs/design/brand-book.md), so Robolectric renders it faithfully on the JVM
+  # and an image would be a gigabyte for nothing. What the JVM cannot judge --
+  # TTS voices and real drag gestures -- needs the phone, not an emulator.
+  #
+  # This must agree with the buildToolsVersion in formwork's Gradle build: the
+  # project names the version it asks AGP for, and this shell has to provide it.
+  formworkBuildTools = "36.0.0";
+  formworkAndroidSdk = (androidPkgs.androidenv.composeAndroidPackages {
+    buildToolsVersions = [ formworkBuildTools ];
+    platformVersions   = [ "36" ];
+    includeNDK         = false;
+    cmakeVersions      = [ ];
+  }).androidsdk;
+
+  # Formwork's content pipeline (its product-spec §5 and §10) is Python and runs
+  # entirely offline: it ingests Wiktionary and UniMorph dumps, calls OpenRouter
+  # to generate and judge sentences, and writes the content database the app
+  # ships. None of it reaches a phone, which is why it is a separate toolchain
+  # rather than more Kotlin.
+  #
+  # withPackages rather than a venv: the dependency set is fixed and declarable,
+  # so there is no reason for the saddle-point pattern here. Embeddings for the
+  # near-duplicate filter come from an API rather than a local model, and that
+  # choice is what keeps torch -- two gigabytes of it -- out of this shell.
+  formworkPython = pkgs.python3.withPackages (ps: with ps; [
+    httpx        # OpenRouter calls, generation and judging
+    pydantic     # pack and sentence schemas, validated at the pipeline boundary
+    numpy        # embedding arithmetic for the near-duplicate filter
+    lxml         # Wiktionary's XML dumps
+    zstandard    # ...as they are actually distributed
+    pytest       # the pipeline's own tests
+  ]);
+
   # Signing secrets reach a shell as PATHS, never as values. A string in a
   # mkShell attribute is written into /nix/store, which is world-readable, so
   # interpolating a password here would undo the encryption it came from. These
@@ -412,17 +457,65 @@ in
         };
       };
 
-      # An app for learning languages. The repo is still empty -- no stack
-      # chosen yet -- so this is a deliberately bare shell: it exists only so
-      # the checkout gets its .envrc and a pre-allowed direnv now, and whatever
-      # toolchain the project turns out to need is added here as it appears.
-      # shell.drv cannot be null while shell.enable is true, which is why this
-      # is an empty mkShell rather than an omitted one.
+      # An app for learning languages, by building sentences in them. Kotlin
+      # Multiplatform with Compose Multiplatform, Android first, plus an offline
+      # Python content pipeline -- see its docs/decisions/0001-stack.md, which is
+      # where the reasoning for all of this lives.
+      #
+      # One piece is deliberately absent until it exists, because a shellHook
+      # that cats a missing secret fails on every `cd`: OPENROUTER_KEY, for the
+      # pipeline's generation and judge calls. It needs a formwork_openrouter_key
+      # secret under secrets/ and a name in home/secrets/default.nix first, and
+      # nothing runs the pipeline before formwork's M5. It is in INBOX.md.
       formwork = {
         url = "git@github.com:EyalLitvin/formwork.git";
         shell.autoAllow = true;
         shell.enable = true;
-        shell.drv = pkgs.mkShell { };
+        # androidPkgs.mkShell, not pkgs.mkShell: the Android SDK is unfree and
+        # only exists in the pkgs instance that accepts its licence.
+        shell.drv = androidPkgs.mkShell {
+          # JDK 21, as mosaic and book-smarts: what the project's Java toolchain
+          # declares and what current AGP and Kotlin build on.
+          packages = [
+            formworkAndroidSdk
+            androidPkgs.jdk21
+            formworkPython
+            # The sqlite CLI, for reading the content and learner databases by
+            # hand. The pipeline writes them through Python's own sqlite3 and the
+            # app through SQLDelight; this is for looking.
+            pkgs.sqlite
+          ];
+
+          ANDROID_HOME = "${formworkAndroidSdk}/libexec/android-sdk";
+          # The same aapt2 problem every Android project here has: AGP pulls a
+          # prebuilt aapt2 from Maven, dynamically linked against paths NixOS
+          # does not have. The repo's ./gw forwards this as
+          # -Pandroid.aapt2FromMavenOverride, so -- as in mosaic and book-smarts
+          # -- nothing rewrites a tracked gradle.properties on cd.
+          AAPT2 = "${formworkAndroidSdk}/libexec/android-sdk/build-tools/${formworkBuildTools}/aapt2";
+
+          # Release signing, the same four variables mosaic and book-smarts use,
+          # so formwork's Gradle build reads the environment and nothing writes a
+          # keystore.properties into the worktree. Outside this shell they are
+          # absent, the release APK comes out unsigned, and debug builds sign
+          # themselves with Gradle's own debug keystore.
+          #
+          # As mosaic, formwork has CI that signs, so these two secrets are also
+          # held as GitHub Actions secrets on the repository -- which makes them
+          # the one keystore here with a copy somewhere other than sops and the
+          # password manager.
+          KEYSTORE_FILE = sopsPath "formwork_release_keystore";
+          # Not a secret: an alias is readable in any signed APK's signature
+          # block. As a GitHub secret it would also redact the string "formwork"
+          # from every path and task name in the logs, which is why mosaic's is a
+          # repository *variable*.
+          KEY_ALIAS = "formwork";
+          shellHook = ''
+            export KEYSTORE_PASSWORD="$(cat ${sopsPath "formwork_keystore_password"})"
+            # One password for both store and key, as the keystore was made.
+            export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+          '';
+        };
       };
     };
   };
