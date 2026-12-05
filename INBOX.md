@@ -23,3 +23,8 @@ Periodically open a Claude session and say: "implement INBOX.md items."
   secrets, and KEY_ALIAS as a variable, on EyalLitvin/formwork so its CI can sign. The values are in
   ~/.local/share/formwork-signing/ on phoenix, and in sops either way. See formwork's
   docs/platform/build.md §5.
+- prolix dev shells go stale silently: .envrc points at ~/.dotfiles as a *path* flake, so nix-direnv
+  does not notice an edit to repos/default.nix and keeps printing "using cached dev shell" with the
+  old environment. Hit this on formwork (java: command not found in a shell that builds fine). Fix is
+  `rm -rf .direnv && direnv exec . true`. Worth solving properly in prolix -- maybe have the activation
+  step touch .envrc, or have it drop .direnv, when a project's shell derivation changes.
