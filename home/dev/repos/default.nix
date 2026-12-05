@@ -203,6 +203,14 @@ in
         shell.enable = true;
         shell.drv = pkgs.mkShell {
           packages = with pkgs; [ typst tinymist nodejs gap ];
+
+          # Typst bundles New Computer Modern and its Math companion, but not the
+          # Mono family -- which the unequivocal-ams template asks for when it
+          # styles links. Adding the font to `packages` would do nothing: a font
+          # package ships no binaries, and fonts are found by path, not by PATH.
+          # Both typst and tinymist read TYPST_FONT_PATHS, so this one variable
+          # covers the CLI build and the editor's live preview alike.
+          TYPST_FONT_PATHS = "${pkgs.newcomputermodern}/share/fonts";
         };
       };
 
