@@ -93,13 +93,28 @@ let
   }).androidsdk;
 
   # Formwork is the third Kotlin/Compose app here and the first that is Kotlin
-  # *Multiplatform* (its docs/decisions/0001-stack.md). An Android-first KMP
-  # build asks the Android SDK for nothing the other two don't, though: platform
-  # 36, build-tools 36.0.0, no native code, so no NDK and no cmake. It still
-  # gets its own composition for the reason book-smarts does -- androidenv
-  # composes from per-component derivations, so the shared pieces are fetched
-  # once either way, and keeping the compositions apart is what lets one
-  # project's SDK move without moving the other's.
+  # *Multiplatform* (its docs/decisions/0001-stack.md). No native code, so no
+  # NDK and no cmake. It gets its own composition for the reason book-smarts
+  # does -- androidenv composes from per-component derivations, so the shared
+  # pieces are fetched once either way, and keeping the compositions apart is
+  # what lets one project's SDK move without moving the other's.
+  #
+  # That last clause is now load-bearing: this is the one project here on
+  # platform 37, and the other two stay on 36. Compose Multiplatform is pinned
+  # to the androidx Compose of the same version, and androidx Compose 1.12 and
+  # 1.13 declare minCompileSdk=37 in their AAR metadata -- 1.13 with
+  # minCompileMinorSdk=1. AGP reads that and *refuses* the build, so compiling
+  # against 36 would have frozen formwork on Compose Multiplatform 1.11.1, the
+  # last release of a closed line. It would also have meant pairing 1.11.1
+  # (1 Jun 2026) with Kotlin 2.4.21 (8 Oct 2026), which JetBrains never tested;
+  # CMP 1.13.0 requires Kotlin >= 2.4.20, so the newer pin is the supported one.
+  #
+  # Note the shape of the platform version. Android grew minor API levels, so
+  # androidenv's attribute is `platforms/android-37.1`, not `android-37` -- the
+  # string here is a directory name in nixpkgs' repo.json, not a number.
+  # compileSdk is only a compile-time ceiling: formwork's minSdk stays 26 and
+  # its targetSdk stays 36, so nothing about which phones it runs on, or which
+  # runtime behaviour it opts into, follows from this.
   #
   # No emulator and no system image, unlike mosaic. That composition carries one
   # because mosaic's design system is a chained RenderEffect, which is GPU work
@@ -108,12 +123,15 @@ let
   # and an image would be a gigabyte for nothing. What the JVM cannot judge --
   # TTS voices and real drag gestures -- needs the phone, not an emulator.
   #
-  # This must agree with the buildToolsVersion in formwork's Gradle build: the
-  # project names the version it asks AGP for, and this shell has to provide it.
-  formworkBuildTools = "36.0.0";
+  # These two must agree with formwork's Gradle build: the project names the
+  # buildToolsVersion and compileSdk it asks AGP for, and this shell has to
+  # provide them. They are the values duplicated between Nix and Gradle, and
+  # they drift silently -- formwork's docs/platform/build.md §1 says so too.
+  formworkBuildTools = "37.0.0";
+  formworkPlatform   = "37.1";
   formworkAndroidSdk = (androidPkgs.androidenv.composeAndroidPackages {
     buildToolsVersions = [ formworkBuildTools ];
-    platformVersions   = [ "36" ];
+    platformVersions   = [ formworkPlatform ];
     includeNDK         = false;
     cmakeVersions      = [ ];
   }).androidsdk;

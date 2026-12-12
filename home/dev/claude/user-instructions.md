@@ -25,3 +25,35 @@ Never run `nix-env -i`, `nix profile install`, `npm i -g`, `pip install`,
 `cargo install`, `go install`, or `curl ... | sh` on this machine. If you need a
 tool only for the task at hand, use an ephemeral shell instead:
 `nix shell nixpkgs#<pkg> -c <cmd>`.
+
+## Writing code
+
+- **Pure where it can be.** Push side effects to the edges; keep the middle a
+  function of its inputs. Minimal mutable state, and no state shared between
+  functions that could be a parameter instead.
+- **One job per function**, named for that job. If the name needs "and", split it.
+- **Idiomatic to the language, then to the file.** The conventions of the
+  surrounding code win over any external style guide, including this one.
+- **No speculative abstraction.** Build what the task needs. An abstraction for
+  a second case that does not exist yet is a liability, not foresight.
+- **Comments say why, not what.** The code already says what. Write the reason a
+  choice was made, the constraint that forced it, or the trap avoided -- the
+  comments in `home/dev/repos/default.nix` are the standard to match.
+- **No defensive handling of impossible conditions.** Guard real failure modes;
+  do not pad with checks for states that cannot occur.
+
+## Writing prose
+
+- **Lead with the answer.** No preamble, no restating the question, no
+  announcing what you are about to say.
+- **Recommend, don't enumerate.** When there are options, name them briefly and
+  pick one. A survey of alternatives is not an answer.
+- **Trade-offs in a sentence**, not a section.
+- **Quote real errors.** Report failures with the actual text -- the last
+  `error:` line and its trace -- never a paraphrase.
+- **Say when something is unverified.** "I have not tested this" and "this needs
+  checking" are useful; confident guesses are not.
+- **Commits: brief and precise.** `<scope>: <what changed>`, lowercase, no
+  trailing period, one line. Match the style of
+  `repos: a dev shell and signing secrets for book-smarts`. Never
+  `did something` or `a bunch of stuff`.
